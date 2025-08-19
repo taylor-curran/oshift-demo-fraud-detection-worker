@@ -1,0 +1,130 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pe-eng-fraud-detection-worker-dev
+  labels:
+    app.kubernetes.io/name: fraud-detection-worker
+    app.kubernetes.io/version: "2.1.3"
+    app.kubernetes.io/part-of: fraud-prevention
+    environment: dev
+    managed-by: helm
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: fraud-detection-worker
+      environment: dev
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: fraud-detection-worker
+        app.kubernetes.io/version: "2.1.3"
+        app.kubernetes.io/part-of: fraud-prevention
+        app.kubernetes.io/component: ml-worker
+        environment: dev
+        managed-by: helm
+        team: fraud-prevention
+        ml-model-version: v2.1.3
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9090"
+        prometheus.io/path: "/metrics"
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: fraud-detection-worker
+        securityContext:
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ["ALL"]
+        image: "registry.bank.internal/fraud-detection-worker:2.1.3"
+        ports:
+        - containerPort: 9090
+          name: metrics
+          protocol: TCP
+        resources:
+          requests:
+            memory: "2Gi"
+            cpu: "500m"
+          limits:
+            memory: "3Gi"
+            cpu: "2000m"
+        env:
+        - name: PYTHONPATH
+          value: "/workspace/src"
+        - name: PYTHON_VERSION
+          value: "3.11"
+        - name: MODEL_PATH
+          value: "/models/fraud-detection-v2.1.3.pkl"
+        - name: MODEL_THRESHOLD
+          value: "0.75"
+        - name: BATCH_SIZE
+          value: "100"
+        - name: RABBITMQ_URL
+          value: "amqp://fraud-queue:5672"
+        - name: QUEUE_NAME
+          value: "transaction-analysis"
+        - name: PREFETCH_COUNT
+          value: "10"
+        - name: POSTGRES_URL
+          value: "postgresql://fraud-db:5432/fraud_analytics"
+        - name: REDIS_URL
+          value: "redis://model-cache:6379"
+        - name: FEATURE_STORE_ENDPOINT
+          value: "http://feature-store:8080/api/v1"
+        - name: TRANSACTION_HISTORY_DAYS
+          value: "90"
+        - name: PROMETHEUS_PORT
+          value: "9090"
+        - name: LOG_LEVEL
+          value: "INFO"
+        - name: SENTRY_DSN
+          value: "((fraud-sentry-dsn))"
+        envFrom:
+        - configMapRef:
+            name: pe-eng-fraud-detection-worker-postgres-config
+        - secretRef:
+            name: pe-eng-fraud-detection-worker-postgres-secret
+        - configMapRef:
+            name: pe-eng-fraud-detection-worker-rabbitmq-config
+        - secretRef:
+            name: pe-eng-fraud-detection-worker-rabbitmq-secret
+        - configMapRef:
+            name: pe-eng-fraud-detection-worker-redis-config
+        - secretRef:
+            name: pe-eng-fraud-detection-worker-redis-secret
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 60
+          periodSeconds: 30
+          timeoutSeconds: 10
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        volumeMounts:
+        - name: ml-models
+          mountPath: /models
+          readOnly: true
+        - name: tmp-storage
+          mountPath: /tmp
+        - name: app-logs
+          mountPath: /tmp/app-logs
+      volumes:
+      - name: ml-models
+        emptyDir: {}
+      - name: tmp-storage
+        emptyDir: {}
+      - name: app-logs
+        emptyDir: {}
