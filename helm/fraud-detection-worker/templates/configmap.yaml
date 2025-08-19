@@ -1,0 +1,38 @@
+{{- if .Values.services.postgresConfig.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Values.services.postgresConfig.configMapName }}
+  labels:
+    {{- include "fraud-detection-worker.labels" . | nindent 4 }}
+data:
+  POSTGRES_HOST: "fraud-db"
+  POSTGRES_PORT: "5432"
+  POSTGRES_DATABASE: "fraud_analytics"
+---
+{{- end }}
+{{- if .Values.services.rabbitmqConfig.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Values.services.rabbitmqConfig.configMapName }}
+  labels:
+    {{- include "fraud-detection-worker.labels" . | nindent 4 }}
+data:
+  RABBITMQ_HOST: "fraud-queue"
+  RABBITMQ_PORT: "5672"
+  RABBITMQ_VHOST: "/"
+---
+{{- end }}
+{{- if .Values.services.redisConfig.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Values.services.redisConfig.configMapName }}
+  labels:
+    {{- include "fraud-detection-worker.labels" . | nindent 4 }}
+data:
+  REDIS_HOST: "model-cache"
+  REDIS_PORT: "6379"
+  REDIS_DATABASE: "0"
+{{- end }}

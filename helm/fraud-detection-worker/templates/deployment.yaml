@@ -1,0 +1,130 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "fraud-detection-worker.fullname" . }}
+  labels:
+    {{- include "fraud-detection-worker.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "fraud-detection-worker.selectorLabels" . | nindent 6 }}
+      environment: {{ .Values.app.environment }}
+  template:
+    metadata:
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "fraud-detection-worker.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/version: {{ .Values.app.version | quote }}
+        app.kubernetes.io/part-of: {{ .Values.app.partOf }}
+        app.kubernetes.io/component: {{ .Values.app.component }}
+        environment: {{ .Values.app.environment }}
+        managed-by: {{ .Values.app.managedBy }}
+        team: {{ .Values.app.team }}
+        ml-model-version: {{ .Values.app.mlModelVersion }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "fraud-detection-worker.serviceAccountName" . }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: {{ .Chart.Name }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: metrics
+              containerPort: {{ .Values.service.port }}
+              protocol: TCP
+          env:
+            - name: PYTHONPATH
+              value: {{ .Values.env.pythonPath | quote }}
+            - name: PYTHON_VERSION
+              value: {{ .Values.env.pythonVersion | quote }}
+            - name: MODEL_PATH
+              value: {{ .Values.env.modelPath | quote }}
+            - name: MODEL_THRESHOLD
+              value: {{ .Values.env.modelThreshold | quote }}
+            - name: BATCH_SIZE
+              value: {{ .Values.env.batchSize | quote }}
+            - name: RABBITMQ_URL
+              value: {{ .Values.env.rabbitmqUrl | quote }}
+            - name: QUEUE_NAME
+              value: {{ .Values.env.queueName | quote }}
+            - name: PREFETCH_COUNT
+              value: {{ .Values.env.prefetchCount | quote }}
+            - name: POSTGRES_URL
+              value: {{ .Values.env.postgresUrl | quote }}
+            - name: REDIS_URL
+              value: {{ .Values.env.redisUrl | quote }}
+            - name: FEATURE_STORE_ENDPOINT
+              value: {{ .Values.env.featureStoreEndpoint | quote }}
+            - name: TRANSACTION_HISTORY_DAYS
+              value: {{ .Values.env.transactionHistoryDays | quote }}
+            - name: PROMETHEUS_PORT
+              value: {{ .Values.env.prometheusPort | quote }}
+            - name: LOG_LEVEL
+              value: {{ .Values.env.logLevel | quote }}
+            - name: SENTRY_DSN
+              value: {{ .Values.env.sentryDsn | quote }}
+          envFrom:
+            {{- if .Values.services.postgresConfig.enabled }}
+            - configMapRef:
+                name: {{ .Values.services.postgresConfig.configMapName }}
+            - secretRef:
+                name: {{ .Values.services.postgresConfig.secretName }}
+            {{- end }}
+            {{- if .Values.services.rabbitmqConfig.enabled }}
+            - configMapRef:
+                name: {{ .Values.services.rabbitmqConfig.configMapName }}
+            - secretRef:
+                name: {{ .Values.services.rabbitmqConfig.secretName }}
+            {{- end }}
+            {{- if .Values.services.redisConfig.enabled }}
+            - configMapRef:
+                name: {{ .Values.services.redisConfig.configMapName }}
+            - secretRef:
+                name: {{ .Values.services.redisConfig.secretName }}
+            {{- end }}
+          livenessProbe:
+            {{- toYaml .Values.probes.liveness | nindent 12 }}
+          readinessProbe:
+            {{- toYaml .Values.probes.readiness | nindent 12 }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: ml-models
+              mountPath: /models
+              readOnly: true
+            - name: tmp-storage
+              mountPath: /tmp
+            - name: app-logs
+              mountPath: /tmp/app-logs
+      volumes:
+        - name: ml-models
+          {{- toYaml .Values.volumes.mlModels | nindent 10 }}
+        - name: tmp-storage
+          {{- toYaml .Values.volumes.tmpStorage | nindent 10 }}
+        - name: app-logs
+          {{- toYaml .Values.volumes.appLogs | nindent 10 }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
